@@ -1,4 +1,5 @@
 # Run in PowerShell 7 from any directory. The Inno Setup compiler stays in target.
+param([switch]$Check)
 $ErrorActionPreference = 'Stop'
 Push-Location (Split-Path -Parent $PSScriptRoot)
 $previousFlags = $env:CARGO_ENCODED_RUSTFLAGS
@@ -21,6 +22,13 @@ try {
     New-Item -ItemType Directory -Force $dir | Out-Null
     cargo build --locked --release
     if ($LASTEXITCODE) { throw 'Release build failed.' }
+    if ($Check) {
+        # Use the same target, profile and remapped paths as the shipping build.
+        cargo test --locked --release --all-targets
+        if ($LASTEXITCODE) { throw 'Tests failed.' }
+        cargo clippy --locked --release --all-targets --no-deps -- -D warnings
+        if ($LASTEXITCODE) { throw 'Clippy failed.' }
+    }
     # Fail closed if embedded UTF-8/UTF-16 strings still reveal a build path.
     foreach ($binary in 'affinity.exe','affinity-ui.exe') {
         $bytes = [IO.File]::ReadAllBytes((Join-Path $PWD "target\release\$binary"))

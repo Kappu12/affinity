@@ -1,6 +1,22 @@
 # Affinity
 
-Affinity is a Windows 11 x64 process manager built in Rust with GPUI. Choose which logical processors an application may use, set scheduling preferences, and inspect live CPU and memory usage. Everything can be controlled from the desktop app or a local JSON command line.
+Affinity is a lightweight Windows utility for manually setting CPU affinity, CPU Sets, and process priority. **A free, open-source alternative to Process Lasso.**
+
+[Download the installer](https://github.com/Kappu12/affinity/releases/latest/download/Affinity-Setup.exe) · [Portable ZIP](https://github.com/Kappu12/affinity/releases/latest/download/Affinity-Portable.zip) · [Release notes](https://github.com/Kappu12/affinity/releases/latest)
+
+Windows 11 x64 · Rust and GPUI · Apache 2.0
+
+| Feature | What you can do |
+| --- | --- |
+| Process list | Search by name or PID, sort by CPU or memory use, and select multiple processes. |
+| CPU affinity and CPU Sets | Limit where a process can run or tell Windows which cores to prefer. |
+| CPU topology | See live per-core usage, SMT siblings, performance and efficiency cores, and shared cache groups. |
+| Priorities and efficiency | Set CPU, memory and I/O priorities, dynamic boosting, and EcoQoS. |
+| Threads and process actions | Adjust a thread’s affinity or priority, open a file location, suspend, resume, or end a process. |
+| Presets and undo | Save settings for reuse, preview edits, and undo the last batch of process changes. |
+| Launch rules | Apply saved settings when matching apps start. Turn rules on or off individually or together. |
+| Desktop preferences | Start in the tray at sign-in, choose a light or dark theme, and adjust the refresh interval. |
+| [CLI for scripts and agents](CLI.md) | Discover commands, read JSON results, preview changes, and restore settings from a saved file. |
 
 ## Install or run portable
 
@@ -62,6 +78,10 @@ pwsh -File packaging/release.ps1
 ```
 
 The two EXEs are under `target\release`. Setup, the portable ZIP and checksums are generated under `target\package`. CLI-only builds omit GPUI and require the sibling UI executable for GUI launch and startup registration.
+
+## Publishing a release
+
+Push a new tag like `v0.2.0` that matches the version in `Cargo.toml`. A Linux job validates the version before the Windows runner starts. The Windows job checks out that exact commit, reuses cached Rust dependencies, runs tests and Clippy, and publishes two downloads directly to GitHub Releases. SHA-256 checksums appear in the release notes. Ordinary pushes and pull requests do not start a build.
 
 ## License
 

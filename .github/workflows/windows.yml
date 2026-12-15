@@ -1,34 +1,83 @@
-name: Windows
+name: Windows release
+run-name: Windows release ${{ github.event.workflow_run.display_title }}
+
+# Caches are isolated across tags. This follow-up runs in the default branch's
+# cache scope but only builds the commit validated by the tag-only workflow.
 on:
-  push:
-  pull_request:
-  workflow_dispatch:
+  workflow_run:
+    workflows: ['Release tag']
+    types: [completed]
 
 permissions:
   contents: read
 
+concurrency:
+  group: windows-release-${{ github.event.workflow_run.head_sha }}
+  cancel-in-progress: false
+
 jobs:
-  build:
+  release:
+    if: >-
+      github.event.workflow_run.conclusion == 'success' &&
+      github.event.workflow_run.event == 'push' &&
+      github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: windows-2025
+    timeout-minutes: 40
+    permissions:
+      contents: write
+    env:
+      TAG: ${{ github.event.workflow_run.display_title }}
+      SOURCE_SHA: ${{ github.event.workflow_run.head_sha }}
+      CARGO_INCREMENTAL: '0'
+      CARGO_PROFILE_RELEASE_INCREMENTAL: 'false'
     steps:
-      - uses: actions/checkout@v4
-      - name: Install pinned Rust tools
-        shell: pwsh
+      - name: Verify the tag still points to the validated commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ($env:TAG -cnotmatch '^v[0-9]+\.[0-9]+\.[0-9]+$') { throw 'Invalid release tag' }
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:TAG" --jq .sha
+          if ($LASTEXITCODE -or $sha -ne $env:SOURCE_SHA) { throw 'Tag changed or disappeared' }
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.workflow_run.head_sha }}
+          persist-credentials: false
+      - name: Prepare Rust
         run: |
           rustup show active-toolchain
           rustup component add clippy rustfmt
-      - run: cargo fmt --check
-      - run: cargo clippy --locked --release --all-targets -- -D warnings
-      - run: cargo test --locked --release --all-targets
-      - run: cargo build --locked --release --no-default-features --bin affinity
-      - name: Package Windows builds
-        shell: pwsh
-        run: ./packaging/release.ps1
-      - uses: actions/upload-artifact@v4
+          cargo fmt --check
+      - uses: Swatinem/rust-cache@d1527c8f67ef9af357290475d4af4b0fab8f12e0 # v2.9.3
         with:
-          name: Affinity-Windows-x64
-          path: |
-            target/package/*-Setup.exe
-            target/package/*-Portable.zip
-            target/package/SHA256SUMS.txt
-          if-no-files-found: error
+          shared-key: windows-x64-release
+          cache-bin: 'false'
+          cache-workspace-crates: 'false'
+      - name: Build, test and package once
+        run: ./packaging/release.ps1 -Check
+      - name: Publish installer and portable bundle
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          $sha = gh api "repos/$env:GITHUB_REPOSITORY/commits/$env:TAG" --jq .sha
+          if ($LASTEXITCODE -or $sha -ne $env:SOURCE_SHA) { throw 'Release tag moved during build' }
+          $base = "target/package/Affinity-$($env:TAG.Substring(1))-Windows-x64"
+          $setup = 'Affinity-Setup.exe'
+          $portable = 'Affinity-Portable.zip'
+          Move-Item -LiteralPath "$base-Setup.exe" -Destination $setup
+          Move-Item -LiteralPath "$base-Portable.zip" -Destination $portable
+          @(
+            'A free, open-source alternative to Process Lasso for Windows 11 x64.'
+            ''
+            '- **Affinity-Setup.exe** installs the desktop app and CLI for your Windows account.'
+            '- **Affinity-Portable.zip** contains both executables, the guides and the license. Extract it and open `affinity-ui.exe`.'
+            ''
+            'These builds are unsigned.'
+            ''
+            '### SHA-256'
+            '```text'
+            Get-FileHash -LiteralPath $setup,$portable | ForEach-Object {
+              '{0}  {1}' -f $_.Hash.ToLowerInvariant(),(Split-Path -Leaf $_.Path)
+            }
+            '```'
+          ) | Set-Content -Encoding utf8 release-notes.md
+          gh release create $env:TAG --repo $env:GITHUB_REPOSITORY --verify-tag --title "Affinity $env:TAG" --notes-file release-notes.md $setup $portable
