@@ -3,10 +3,31 @@ use anyhow::{Context, Result, ensure};
 use std::{collections::BTreeMap, fs, path::PathBuf};
 pub type Presets = BTreeMap<String, Settings>;
 pub fn directory() -> Result<PathBuf> {
-    Ok(
-        PathBuf::from(std::env::var_os("LOCALAPPDATA").context("LOCALAPPDATA unavailable")?)
-            .join("Affinity"),
-    )
+    if let Some(path) = std::env::var_os("LOCALAPPDATA").filter(|p| !p.is_empty()) {
+        return Ok(PathBuf::from(path).join("Affinity"));
+    }
+    // A scheduled task may start with a minimal environment at sign-in.
+    use std::os::windows::ffi::OsStringExt;
+    use windows_sys::Win32::UI::Shell::{CSIDL_LOCAL_APPDATA, SHGetFolderPathW};
+    let mut buffer = [0u16; 260];
+    let hr = unsafe {
+        SHGetFolderPathW(
+            std::ptr::null_mut(),
+            CSIDL_LOCAL_APPDATA as i32,
+            std::ptr::null_mut(),
+            0,
+            buffer.as_mut_ptr(),
+        )
+    };
+    ensure!(
+        hr == 0 && buffer[0] != 0,
+        "Local AppData unavailable ({hr:#x})"
+    );
+    let end = buffer
+        .iter()
+        .position(|&n| n == 0)
+        .context("Invalid Local AppData path")?;
+    Ok(PathBuf::from(std::ffi::OsString::from_wide(&buffer[..end])).join("Affinity"))
 }
 pub fn list() -> Result<Presets> {
     match fs::read(directory()?.join("presets.json")) {

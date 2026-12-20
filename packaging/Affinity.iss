@@ -9,13 +9,14 @@ AppPublisher=Affinity contributors
 AppVerName=Affinity {#AppVersion}
 VersionInfoVersion={#AppVersion}.0
 VersionInfoDescription=Affinity for Windows Setup
-DefaultDirName={localappdata}\Programs\Affinity
-PrivilegesRequired=lowest
+DefaultDirName={autopf}\Affinity
+PrivilegesRequired=admin
+UsePreviousAppDir=no
 ArchitecturesAllowed=x64compatible
 ArchitecturesInstallIn64BitMode=x64compatible
 MinVersion=10.0.22000
 DisableProgramGroupPage=yes
-DisableDirPage=auto
+DisableDirPage=yes
 UninstallDisplayIcon={app}\affinity-ui.exe
 SetupIconFile=..\target\package\affinity.ico
 WizardStyle=modern
@@ -29,7 +30,7 @@ ChangesEnvironment=no
 
 [Tasks]
 Name: "desktopicon"; Description: "Create a desktop shortcut"; Flags: unchecked
-Name: "signin"; Description: "Start Affinity in the tray when I sign in"; Flags: unchecked
+Name: "signin"; Description: "Start Affinity as administrator in the tray when I sign in"
 
 [Files]
 Source: "..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
@@ -39,50 +40,24 @@ Source: "..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\CLI.md"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
-Name: "{userprograms}\Affinity"; Filename: "{app}\affinity-ui.exe"; WorkingDir: "{app}"
-Name: "{userdesktop}\Affinity"; Filename: "{app}\affinity-ui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
+Name: "{autoprograms}\Affinity"; Filename: "{app}\affinity-ui.exe"; WorkingDir: "{app}"
+Name: "{autodesktop}\Affinity"; Filename: "{app}\affinity-ui.exe"; WorkingDir: "{app}"; Tasks: desktopicon
 
 [Run]
-Filename: "{app}\affinity-ui.exe"; Description: "Open Affinity"; Flags: postinstall nowait skipifsilent
+Filename: "{app}\affinity-ui.exe"; Description: "Open Affinity"; Flags: postinstall nowait skipifsilent runascurrentuser
+
+[UninstallRun]
+Filename: "{app}\affinity.exe"; Parameters: "startup off"; Flags: runhidden waituntilterminated; RunOnceId: "AffinityStartup"
 
 [Code]
-const
-  RunKey = 'Software\Microsoft\Windows\CurrentVersion\Run';
-
-function StartupCommand: String;
-begin
-  Result := '"' + ExpandConstant('{app}\affinity-ui.exe') + '" --minimized';
-end;
-
-function OwnsStartup: Boolean;
-var
-  Existing: String;
-begin
-  Result := RegQueryStringValue(HKCU, RunKey, 'AffinityUI', Existing)
-    and (CompareText(Existing, StartupCommand) = 0);
-end;
-
-procedure CurPageChanged(CurPageID: Integer);
-begin
-  if (CurPageID = wpSelectTasks) and OwnsStartup and not WizardSilent then
-    WizardForm.TasksList.Checked[1] := True;
-end;
-
 procedure CurStepChanged(CurStep: TSetupStep);
 var
   ExitCode: Integer;
+  Mode: String;
 begin
   if CurStep <> ssPostInstall then Exit;
-  if WizardIsTaskSelected('signin') then begin
-    if not Exec(ExpandConstant('{app}\affinity.exe'), 'startup on', '', SW_HIDE, ewWaitUntilTerminated, ExitCode)
-       or (ExitCode <> 0) then
-      SuppressibleMsgBox('Affinity was installed. Windows could not register automatic startup. Use Settings to try again.', mbInformation, MB_OK, IDOK);
-  end else if not WizardSilent and OwnsStartup then
-    RegDeleteValue(HKCU, RunKey, 'AffinityUI');
-end;
-
-procedure CurUninstallStepChanged(CurUninstallStep: TUninstallStep);
-begin
-  if (CurUninstallStep = usUninstall) and OwnsStartup then
-    RegDeleteValue(HKCU, RunKey, 'AffinityUI');
+  if WizardIsTaskSelected('signin') then Mode := 'on' else Mode := 'off';
+  if not Exec(ExpandConstant('{app}\affinity.exe'), 'startup ' + Mode, '', SW_HIDE, ewWaitUntilTerminated, ExitCode)
+     or (ExitCode <> 0) then
+    SuppressibleMsgBox('Affinity was installed. Windows could not update automatic startup. Use Settings to try again.', mbInformation, MB_OK, IDOK);
 end;

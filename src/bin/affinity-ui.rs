@@ -19,6 +19,8 @@ fn main() {
     if tray::activate_existing(minimized) {
         return;
     }
+    // Start the worker independently of window and tray initialization.
+    affinity::rules::start();
     gpui_kit::application()
         .with_assets(gpui_kit::assets::Assets)
         .run(move |cx| {
@@ -333,7 +335,6 @@ impl AppView {
                 ShowWindowAsync(hwnd as _, SW_SHOW);
             }
         }
-        affinity::rules::start();
         let query = field("Filter processes by name or PID", window, cx);
         cx.subscribe(&query, |this, _, _: &InputEvent, cx| {
             this.list_scroll.scroll_to_item(0, ScrollStrategy::Top);
@@ -1245,7 +1246,14 @@ impl AppView {
             .child(title("Settings").text_size(px(17.)))
             .child(line(c));
         for (idx, (label, on)) in [
-            ("Start in the tray when I sign in", self.startup),
+            (
+                if hw::installed() {
+                    "Start as administrator in the tray when I sign in"
+                } else {
+                    "Start in the tray when I sign in"
+                },
+                self.startup,
+            ),
             ("Close to system tray", self.prefs.to_tray),
             ("Light appearance", self.prefs.light),
             (

@@ -20,7 +20,7 @@ Windows 11 x64 · Rust and GPUI · Apache 2.0
 
 ## Install or run portable
 
-- **Setup EXE** — Run the installer for the current Windows user. It creates a Start menu shortcut and installs both executables under `%LOCALAPPDATA%\Programs\Affinity` by default. The desktop shortcut and startup at sign-in are optional. Remove it through Windows Settings → Apps → Installed apps.
+- **Setup EXE** � Run Setup from your Windows administrator account. It installs both executables under %ProgramFiles%\Affinity and offers a desktop shortcut. Elevated sign-in startup is selected by default. If upgrading from a per-user installation, remove the old version through Windows Settings first. Your presets and rules are retained.
 - **Portable ZIP** — Extract the folder and open `affinity-ui.exe`. Keep `affinity.exe` next to it for command-line access. Choose a stable location before enabling startup. Disable startup before moving or deleting a portable copy.
 
 Both packages contain the compiled application. You do not need Cargo, Rust, an account, a model, or a network connection to run it. These local builds are unsigned.
@@ -36,7 +36,9 @@ Both packages contain the compiled application. You do not need Cargo, Rust, an 
 
 ## Startup and storage
 
-Turn on **Settings → Start in the tray when I sign in**, or select the same option in Setup. The current user's Windows Run entry named `AffinityUI` launches `"…\affinity-ui.exe" --minimized` after sign-in. Left-click the blue infinity tray icon to show the window. Right-click it to exit. **Close to system tray** controls what the window close button does.
+Setup registers a Task Scheduler job for the installing account. It opens Affinity minimized with administrator rights at sign-in without a timer. Windows can retry a failed launch three times at one-minute intervals. Exiting from the tray stops the worker until you open it again or sign in. Windows can still deny access to protected processes.
+
+Use **Settings** or the CLI to toggle startup. Windows may ask for administrator approval. Portable copies use the current user's Run entry with standard permissions. Left-click the blue infinity tray icon to show the window. Right-click it to exit. **Close to system tray** controls what the window close button does.
 
 Startup opens Affinity and runs any enabled launch rules. Presets remain manual. No service is installed. Closing Affinity leaves the current process settings in place until another change or process exit. Presets and preferences are stored in `%LOCALAPPDATA%\Affinity` and retained on uninstall. Uninstall removes startup if it still points to this installation.
 

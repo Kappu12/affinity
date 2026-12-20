@@ -301,12 +301,52 @@ fn command() -> Result<String> {
     ))
 }
 
+pub fn installed() -> bool {
+    let Some(root) = std::env::var_os("ProgramFiles") else {
+        return false;
+    };
+    std::env::current_exe().is_ok_and(|exe| {
+        exe.parent().is_some_and(|dir| {
+            dir.as_os_str()
+                .eq_ignore_ascii_case(std::path::Path::new(&root).join("Affinity").as_os_str())
+        })
+    })
+}
+
+fn scheduled_startup(mode: &str) -> Result<bool> {
+    use std::os::windows::process::CommandExt;
+    let shell =
+        std::path::PathBuf::from(std::env::var_os("SystemRoot").context("Missing SystemRoot")?)
+            .join(r"System32\WindowsPowerShell\v1.0\powershell.exe");
+    let script = format!("$mode = '{mode}'\n{}", include_str!("startup.ps1"));
+    let result = std::process::Command::new(shell)
+        .creation_flags(0x08000000) // CREATE_NO_WINDOW
+        .args(["-NoProfile", "-NonInteractive", "-Command", &script])
+        .output()
+        .context("Contacting Windows Task Scheduler")?;
+    match result.status.code() {
+        Some(0) => Ok(mode != "off"),
+        Some(10) if mode == "status" => Ok(false),
+        _ => bail!(
+            "Could not manage sign-in task. Check administrator approval. {}",
+            String::from_utf8_lossy(&result.stderr).trim()
+        ),
+    }
+}
+
 pub fn startup() -> Result<bool> {
+    if installed() {
+        return scheduled_startup("status");
+    }
     let cmd = command()?;
     Ok(read_string(HKEY_CURRENT_USER, RUN, ENTRY)?.is_some_and(|v| v.eq_ignore_ascii_case(&cmd)))
 }
 
 pub fn set_startup(enabled: bool) -> Result<()> {
+    if installed() {
+        scheduled_startup(if enabled { "on" } else { "off" })?;
+        return Ok(());
+    }
     let rc = if enabled {
         let path = std::env::current_exe()?.with_file_name("affinity-ui.exe");
         ensure!(path.is_file(), "Cannot find {}", path.display());

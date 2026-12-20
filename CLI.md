@@ -80,7 +80,7 @@ The desktop app checks for matching processes about every two seconds, including
 - `thread-set` accepts `--affinity` and relative `--priority` values −15, −2 through 2, or 15.
 - `action` takes `suspend`, `resume` or `end`. Replace `--dry-run` with `--confirm` to act. Ending a process loses unsaved work.
 - Saving a preset replaces any entry with the same name. Selectors resolve to concrete indices at save time. Presets apply once. `preset-apply` also accepts `--save-undo`.
-- `startup on` starts the desktop app minimized at sign-in for the current user. Use `startup off` to disable it.
+- `startup on` starts the desktop app minimized at sign-in for the current user. Setup enables the elevated scheduled task by default for the installing administrator. Startup changes can trigger a UAC prompt. Portable builds use a regular per-user Run entry. Use `startup off` to disable the current installation�s startup.
 
 ## Output contract
 
